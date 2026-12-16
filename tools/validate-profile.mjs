@@ -5,9 +5,16 @@
  *   node tools/validate-profile.mjs
  */
 
+import { pathToFileURL } from 'node:url';
 import { piAiModels } from '../lib/catalog.js';
+import { describeMissingPackage, locateDshPackage, packageEntry } from '../lib/dsh-locate.js';
 
-const PI_AI = 'D:/deepseek/resources/app/dsh/node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js';
+const piAiDir = locateDshPackage('@deepseek-ai/dsh-llm-pi-ai');
+if (!piAiDir) {
+  console.error(describeMissingPackage('@deepseek-ai/dsh-llm-pi-ai'));
+  process.exit(2);
+}
+const PI_AI = packageEntry(piAiDir);
 
 const profile = {
   displayName: '豆包 · 火山方舟',
@@ -24,7 +31,7 @@ const payload = { providers: { doubao: profile } };
 
 let Config;
 try {
-  ({ Config } = await import(new URL(`file:///${PI_AI}`).href));
+  ({ Config } = await import(pathToFileURL(PI_AI).href));
 } catch (error) {
   console.error('无法加载 pi-ai 的 Config：', String(error?.message ?? error));
   process.exit(2);

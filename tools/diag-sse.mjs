@@ -3,12 +3,19 @@
  * 用于确认正文增量语义（增量 vs 全量快照）与结束时机。
  */
 
-import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildDoubaoBody, buildQuery } from '../lib/relay.js';
 import { getModel } from '../lib/catalog.js';
+import { defaultCookieFile, readCookieFile } from '../lib/cookie.js';
 
-const cookieFile = 'F:/杂项/dsh-llm-doubao/.data/doubao-cookies.json';
-const cookie = JSON.parse(readFileSync(cookieFile, 'utf8').replace(/^\uFEFF/, '')).cookieHeader;
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const cookieFile = process.env.DOUBAO_COOKIE_FILE || defaultCookieFile(ROOT);
+const cookie = readCookieFile(cookieFile);
+if (!cookie) {
+  console.error(`✗ 读不到 cookie 文件：${cookieFile}（先跑 node bin/login.mjs）`);
+  process.exit(1);
+}
 
 const model = process.argv[2] ?? 'deepseek-v4-pro';
 const prompt = process.argv[3] ?? '用一句话介绍你自己';

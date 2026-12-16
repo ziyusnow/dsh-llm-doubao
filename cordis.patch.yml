@@ -4,7 +4,8 @@
       config:
         host: 127.0.0.1
         port: 8790
-        cookieFile: F:\杂项\dsh-llm-doubao\.data\doubao-cookies.json
+        # cookieFile 不写死：默认用插件目录下的 .data/doubao-cookies.json
+        # 需要自定义时再填绝对路径，或设环境变量 DOUBAO_COOKIE
         cookieEnv: DOUBAO_COOKIE
         providerId: doubao
         displayName: 豆包 · 客户端

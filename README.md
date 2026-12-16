@@ -116,6 +116,13 @@ node bin/login.mjs
 
 它会连豆包客户端的 CDP（没有调试端口就先带 `--remote-debugging-port=9222` 重启一次，`--no-restart` 可禁用），把 doubao/bytedance 域下的 cookie 写到 `.data/doubao-cookies.json`。重新登录豆包后重跑一次即可。
 
+客户端装在哪不需要你告诉它：脚本会依次看「正在运行的 Doubao 进程 → 注册表 App Paths → 卸载项 → 常见安装目录」（`%LOCALAPPDATA%\Programs\Doubao`、`%LOCALAPPDATA%\Doubao`、`C:\Program Files\Doubao`、`D:\Doubao` 等）。
+
+```bash
+node bin/login.mjs --print-exe                       # 只打印探测到的客户端路径
+node bin/login.mjs --exe "E:\Apps\Doubao\Doubao.exe" # 手动指定（等价于设 DOUBAO_EXE）
+```
+
 ## 单独跑反代
 
 ```bash
@@ -177,6 +184,7 @@ curl http://127.0.0.1:8790/v1/chat/completions \
 ## 排错
 
 - `missing_cookie` / 未登录 → `node bin/login.mjs` 重取
+- 找不到豆包客户端 → `node bin/login.mjs --print-exe` 看探测结果，用 `--exe` 或 `DOUBAO_EXE` 指定路径
 - 回答很短只有一句播报 → 上游改了播报字段，看 `tools/diag-tools.mjs` 的逐事件输出
 - 模型下拉没出现 → `POST /api/dsh-llm-doubao/inject`，或看 `/status` 的 `injectError`
 - 全量自检：`node tools/e2e.mjs`（models / nonstream / stream / tools / multi）

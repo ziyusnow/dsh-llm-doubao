@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { describeMissingPackage, locateDshPackage, packageEntry } from '../lib/dsh-locate.js'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const OUT = join(ROOT, 'market', 'index.json')
@@ -86,9 +87,12 @@ function build() {
 }
 
 async function validate(index) {
-  const mod = await import(
-    pathToFileURL('D:/deepseek/resources/app/dsh/node_modules/@deepseek-ai/dsh-plugin-market-index/lib/index.js').href
-  )
+  const marketDir = locateDshPackage('@deepseek-ai/dsh-plugin-market-index')
+  if (!marketDir) {
+    console.error(describeMissingPackage('@deepseek-ai/dsh-plugin-market-index'))
+    process.exit(2)
+  }
+  const mod = await import(pathToFileURL(packageEntry(marketDir)).href)
   const parsed = mod.parseMarketIndex(index, INDEX_URL)
   const plugin = parsed.plugins[0]
   const version = plugin.versions[0]

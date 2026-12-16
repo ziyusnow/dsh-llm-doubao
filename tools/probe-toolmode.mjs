@@ -5,11 +5,19 @@
  * 结论用来决定 relay 里 tools 场景该用哪组模式字段。
  */
 
-import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildDoubaoBody, buildQuery } from '../lib/relay.js';
 import { getModel } from '../lib/catalog.js';
+import { defaultCookieFile, readCookieFile } from '../lib/cookie.js';
 
-const cookie = JSON.parse(readFileSync('F:/杂项/dsh-llm-doubao/.data/doubao-cookies.json', 'utf8').replace(/^\uFEFF/, '')).cookieHeader;
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const cookieFile = process.env.DOUBAO_COOKIE_FILE || defaultCookieFile(ROOT);
+const cookie = readCookieFile(cookieFile);
+if (!cookie) {
+  console.error(`✗ 读不到 cookie 文件：${cookieFile}（先跑 node bin/login.mjs）`);
+  process.exit(1);
+}
 const TEST_MODEL = process.argv[2] ?? 'deepseek-v4-pro';
 
 const TOOLS = [

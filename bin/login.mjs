@@ -6,21 +6,23 @@
  *   node bin/login.mjs                # 自动探测 CDP 端口；没有就带调试端口重启豆包客户端
  *   node bin/login.mjs --no-restart   # 只探测，不重启客户端
  *   node bin/login.mjs --port 9222
+ *   node bin/login.mjs --exe "D:\\Doubao\\app\\Doubao.exe"   # 手动指定客户端路径
+ *   node bin/login.mjs --print-exe    # 只打印探测到的客户端路径
  *   node bin/login.mjs --print        # 额外打印 cookie 长度与关键字段（不打印完整值）
  *
  * 原理：豆包客户端是 Chromium 壳，用 --remote-debugging-port 启动后可以用
  * CDP 的 Network.getAllCookies 一次性拿到全部 HttpOnly cookie。
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { looksUsable, parseCookieIds } from '../lib/cookie.js';
+import { PROCESS_NAME, describeMiss, findDoubaoExecutable } from '../lib/doubao-exe.js';
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 const DATA_FILE = join(HERE, '.data', 'doubao-cookies.json');
-const DOUBAO_EXE = 'D:\\Doubao\\app\\Doubao.exe';
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -43,18 +45,36 @@ async function cdpTargets(p) {
   }
 }
 
-function restartDoubao() {
+/**
+ * 带调试端口重启豆包客户端。
+ * 直接 spawn 而不是拼一串 PowerShell，路径里有空格/引号也不会出错。
+ */
+function restartDoubao(exePath, port) {
   console.log('→ 豆包客户端没有开调试端口，正在带 --remote-debugging-port 重启…');
   try {
-    execFileSync('taskkill', ['/F', '/IM', 'Doubao.exe'], { stdio: 'ignore' });
+    execFileSync('taskkill', ['/F', '/T', '/IM', `${PROCESS_NAME}.exe`], { stdio: 'ignore' });
   } catch {
     /* 没在跑也无所谓 */
   }
-  execFileSync('powershell', [
-    '-NoProfile',
-    '-Command',
-    `Start-Process -FilePath '${DOUBAO_EXE}' -ArgumentList '--remote-debugging-port=${port}','--remote-allow-origins=*'`,
-  ], { stdio: 'ignore' });
+  const child = spawn(
+    exePath,
+    [`--remote-debugging-port=${port}`, '--remote-allow-origins=*'],
+    { detached: true, stdio: 'ignore', cwd: dirname(exePath) },
+  );
+  child.on('error', (error) => {
+    console.error(`✗ 启动豆包客户端失败：${String(error?.message ?? error)}`);
+  });
+  child.unref();
+}
+
+/** 探测客户端路径；用户显式给了错的路径时给个提醒，但仍然尽量继续。 */
+function resolveExe(explicit) {
+  const found = findDoubaoExecutable({ explicit });
+  if (explicit && found.path && found.source !== '--exe 参数') {
+    console.warn(`⚠ 指定的路径不可用：${explicit}`);
+    console.warn(`  改用自动探测到的位置（${found.source}）：${found.path}`);
+  }
+  return found;
 }
 
 class CDP {
@@ -117,9 +137,30 @@ function pickCookieDomain(cookie) {
 }
 
 async function main() {
+  const explicitExe = value('--exe', '');
+  let found = { path: null, source: null, searched: [] };
+
+  // 只打印探测结果，方便排查「装到哪儿了」
+  if (flag('--print-exe')) {
+    found = resolveExe(explicitExe);
+    if (!found.path) {
+      console.error(describeMiss(found));
+      process.exit(1);
+    }
+    console.log(found.path);
+    console.log(`  （来源：${found.source}）`);
+    return;
+  }
+
   let targets = await cdpTargets(port);
   if (targets === null && allowRestart) {
-    restartDoubao();
+    found = resolveExe(explicitExe);
+    if (!found.path) {
+      console.error(describeMiss(found));
+      process.exit(1);
+    }
+    console.log(`→ 客户端：${found.path}（来源：${found.source}）`);
+    restartDoubao(found.path, port);
     for (let i = 0; i < 30; i += 1) {
       await sleep(1000);
       targets = await cdpTargets(port);
@@ -128,7 +169,13 @@ async function main() {
   }
   if (targets === null) {
     console.error(`✗ 连不上豆包客户端调试端口 127.0.0.1:${port}`);
-    console.error('  先启动：Start-Process "D:\\Doubao\\app\\Doubao.exe" -ArgumentList "--remote-debugging-port=9222"');
+    if (!found.path) found = resolveExe(explicitExe);
+    if (found.path) {
+      console.error(`  已找到客户端：${found.path}`);
+      console.error(`  手动启动：Start-Process "${found.path}" -ArgumentList "--remote-debugging-port=${port}"`);
+    } else {
+      console.error(describeMiss(found));
+    }
     process.exit(1);
   }
 

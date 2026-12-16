@@ -19,31 +19,55 @@ DSH Desktop
 
 **方式一：DSH 插件市场**（推荐）
 
-DSH → 设置 → 插件市场 → 添加索引源：
+DSH → 设置 → 插件市场 → 添加索引源。要用**你自己 fork** 的索引，否则装到的是原作者仓库的旧代码：
 
 ```
-https://raw.githubusercontent.com/Vhow123/dsh-llm-doubao/main/market/index.json
+https://raw.githubusercontent.com/<你的用户名>/dsh-llm-doubao/main/market/index.json
 ```
 
-然后在「发现」里搜「豆包」，点安装。
+例如本仓库的 fork：
+
+```
+https://raw.githubusercontent.com/ziyusnow/dsh-llm-doubao/feat/doubao-local/market/index.json
+```
+
+> 索引里的版本是钉死在某个 commit 上的（`versions[].source.commit`）。改完代码必须重新生成索引再推，市场里才会出现新版本：
+>
+> ```bash
+> npm version patch --no-git-tag-version    # 或手动改 package.json 的 version
+> node tools/build-market.mjs               # 重新生成 market/index.json，默认指向 origin 远端
+> git commit -am "chore: 发布 1.1.1" && git push
+> ```
+>
+> 版本号不变的话，市场会认为你装的就是最新版，不会给更新入口。
+
+然后在「发现」里搜「豆包」，点安装（装过旧版会显示更新）。
 
 **方式二：命令行**
 
 ```bash
-dsh plugin install git+https://github.com/Vhow123/dsh-llm-doubao.git
+dsh plugin install git+https://github.com/<你的用户名>/dsh-llm-doubao.git
 ```
 
 **方式三：本地 link**（开发用）
 
 ```bash
-git clone https://github.com/Vhow123/dsh-llm-doubao.git
+git clone https://github.com/<你的用户名>/dsh-llm-doubao.git
 cd dsh-llm-doubao
 # 在 ~/.dsh/profiles/desktop/package.json 的 dependencies 里加：
 #   "@local/dsh-llm-doubao": "link:<克隆路径>"
 # 并把 "@local/dsh-llm-doubao" 加进 dsh.profile.bundles
 ```
 
-装完重启一次 DSH，然后跑 `node bin/login.mjs` 取豆包登录态。
+装完重启一次 DSH，然后跑登录脚本取豆包登录态。**市场/命令行装时脚本在插件目录里，不在仓库里**：
+
+```bash
+# 市场安装后（profile 默认 desktop）
+node "%USERPROFILE%\.dsh\profiles\desktop\node_modules\@local\dsh-llm-doubao\bin\login.mjs"
+
+# 仓库或本地 link 安装
+node bin/login.mjs
+```
 
 ## 自己选哪些模型显示在列表里
 

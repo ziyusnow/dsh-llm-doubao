@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /**
- * 生成插件市场索引 market/index.json，并用 DSH 自带的 parseMarketIndex 校验。
+ * 生成插件市场索引 market/index.json，并用 DSH 自带的 parseMarketIndex 校验（找不到就跳过）。
  *
- *   node tools/build-market.mjs            # 用当前 HEAD 提交生成
- *   node tools/build-market.mjs --check    # 只校验已有文件
+ *   node tools/build-market.mjs                 # 用当前 HEAD 提交生成
+ *   node tools/build-market.mjs --check         # 只校验已有文件
+ *   node tools/build-market.mjs --repo <url> --branch <name>
+ *
+ * 仓库地址默认取 git remote origin，所以 fork 出来的仓库生成的索引会指向 fork 自己，
+ * 而不是原作者仓库——自己测市场安装必须这样，否则装到的还是上游旧代码。
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -13,16 +17,57 @@ import { describeMissingPackage, locateDshPackage, packageEntry } from '../lib/d
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const OUT = join(ROOT, 'market', 'index.json')
-const REPO = 'https://github.com/Vhow123/dsh-llm-doubao'
-const INDEX_URL = 'https://raw.githubusercontent.com/Vhow123/dsh-llm-doubao/main/market/index.json'
-
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
 function git(...args) {
   return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
 }
 
-// 一个 32x32 的豆包风格图标（深色圆角底 + 白色对话气泡）
+const argv = process.argv.slice(2)
+const flag = (name) => argv.includes(name)
+const arg = (name) => {
+  const index = argv.indexOf(name)
+  return index >= 0 && argv[index + 1] ? argv[index + 1] : ''
+}
+
+/** 把 git@github.com:owner/repo.git、git+https://... 统一成 https 仓库地址。 */
+function normalizeRepo(input) {
+  const text = input.trim().replace(/^git\+/, '').replace(/\.git$/, '')
+  const ssh = text.match(/^git@([^:]+):(.+)$/)
+  if (ssh) return `https://${ssh[1]}/${ssh[2]}`
+  return text
+}
+
+function detectRepo() {
+  if (arg('--repo')) return normalizeRepo(arg('--repo'))
+  try {
+    return normalizeRepo(git('remote', 'get-url', 'origin'))
+  } catch {
+    console.error('✗ 拿不到仓库地址：没有 origin 远端，也没给 --repo')
+    process.exit(2)
+  }
+}
+
+function detectBranch() {
+  if (arg('--branch')) return arg('--branch')
+  try {
+    const name = git('rev-parse', '--abbrev-ref', 'HEAD')
+    return name === 'HEAD' ? 'main' : name
+  } catch {
+    return 'main'
+  }
+}
+
+const REPO = detectRepo()
+const BRANCH = detectBranch()
+const [, OWNER, REPO_NAME] = REPO.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)$/) ?? []
+if (!OWNER) {
+  console.error(`✗ 只支持 github.com 的 https 地址，收到：${REPO}`)
+  process.exit(2)
+}
+const INDEX_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO_NAME}/${BRANCH}/market/index.json`
+
+// 一个 64x64 的豆包风格图标（深色圆角底 + 白色对话气泡）
 const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
 <rect width="64" height="64" rx="14" fill="#1f1f22"/>
 <path d="M18 20h28a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H30l-9 7v-7h-3a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z" fill="#fff"/>
@@ -64,7 +109,7 @@ function build() {
           en: 'Relays the 12 models available in the Doubao desktop client into a local OpenAI-compatible endpoint, injects them into the DSH model list, and lets you pick which ones show up in Settings. No Ark API key required.',
         },
         icon: ICON,
-        author: 'Vhow123',
+        author: OWNER,
         homepage: `${REPO}#readme`,
         repository: { url: REPO },
         metadata: {
@@ -86,31 +131,35 @@ function build() {
   }
 }
 
+/** 用 DSH 自带的解析器校验；这台机器上找不到 DSH 的包时只警告，不阻断。 */
 async function validate(index) {
   const marketDir = locateDshPackage('@deepseek-ai/dsh-plugin-market-index')
   if (!marketDir) {
-    console.error(describeMissingPackage('@deepseek-ai/dsh-plugin-market-index'))
-    process.exit(2)
+    console.warn('⚠ 没找到 @deepseek-ai/dsh-plugin-market-index，跳过官方校验')
+    console.warn('  （在装了 DSH 的机器上跑，或设 DSH_NODE_MODULES 指向 DSH 的 node_modules）')
+    return null
   }
   const mod = await import(pathToFileURL(packageEntry(marketDir)).href)
   const parsed = mod.parseMarketIndex(index, INDEX_URL)
   const plugin = parsed.plugins[0]
   const version = plugin.versions[0]
-  const target = mod.marketInstallTarget(plugin.name, version)
-  return { parsed, target }
+  return { parsed, target: mod.marketInstallTarget(plugin.name, version) }
 }
 
-const checkOnly = process.argv.includes('--check')
+const checkOnly = flag('--check')
 const index = checkOnly ? JSON.parse(readFileSync(OUT, 'utf8')) : build()
 
-const { parsed, target } = await validate(index)
+const result = await validate(index)
 if (!checkOnly) {
   mkdirSync(dirname(OUT), { recursive: true })
   writeFileSync(OUT, `${JSON.stringify(index, null, 2)}\n`, 'utf8')
 }
 
-console.log('✅ 索引校验通过')
+const entry = index.plugins[0].versions[0]
+const spec = result?.target?.spec ?? `git+${REPO}.git#${entry.source.commit}`
+console.log(result ? '✅ 索引校验通过' : '✅ 索引已生成（未做官方校验）')
 console.log('   索引 URL :', INDEX_URL)
-console.log('   插件     :', parsed.plugins[0].name, parsed.plugins[0].versions[0].version)
-console.log('   安装参数 :', target.spec)
+console.log('   插件     :', index.plugins[0].name, entry.version)
+console.log('   源码提交 :', `${REPO}@${entry.source.commit}`)
+console.log('   安装参数 :', spec)
 console.log('   输出文件 :', OUT)

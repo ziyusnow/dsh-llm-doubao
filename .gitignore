@@ -1,5 +1,6 @@
 node_modules/
 .data/
+.data-test/
 *.log
 requests*.jsonl
 .DS_Store

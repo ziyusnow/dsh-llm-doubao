@@ -173,6 +173,7 @@ curl http://127.0.0.1:8790/v1/chat/completions \
 | `GET /healthz` | 统计、cookie 长度、模型数 |
 | `GET /doubao/panel` | 模型显示选择面板（浏览器打开） |
 | `GET/POST /doubao/expose` | 查看 / 修改显示哪些模型 |
+| `POST /doubao/reset` | 清掉「续聊记忆」，下一轮会在豆包侧新开一条会话 |
 | `GET /api/dsh-llm-doubao/status` | 插件状态（relay 地址、注入结果） |
 | `POST /api/dsh-llm-doubao/inject` | 立即重新注入 provider |
 | `GET/POST /api/dsh-llm-doubao/expose` | 同 `/doubao/expose`，走 DSH 网关 |
@@ -205,10 +206,20 @@ curl http://127.0.0.1:8790/v1/chat/completions \
 5. **工具调用**：豆包自己带本地电脑工具，`agent_mode=1` 时会拒绝外挂协议（还会判定成注入攻击），所以带 tools 的请求强制 `agent_mode=2`，它就会老老实实按标记输出。
 6. 豆包原生不支持 OpenAI tools，所以工具协议走文本标记 `<<<DSH_TOOL_CALL>>>{...}<<<END_DSH_TOOL_CALL>>>`，由 relay 翻译成标准 `tool_calls`。模型偶尔少写一个尖括号，解析用宽松正则。
 
+## 会话续聊
+
+DSH 仍按 OpenAI 格式提交完整历史。反代用上一轮已完成的对话（包括助手回复）匹配本轮历史，命中时沿用豆包会话和分段，只发送新增消息。系统设定和工具定义变化时会随本轮更新。首轮不按开场白复用会话。
+
+映射只保存在当前反代进程内，最多 200 条。重启、清空、历史压缩或编辑导致匹配失败时，会用现有历史重新建会话。两个内容完全相同的对话仍可能混淆。已有重复记录不会自动删除。
+
+请求日志中的 `conversation` 是豆包确认的会话 ID，`resumed` 表示尝试复用，`sentMessages` 是实际上传的消息条数。运行 `node tools/conv-test.mjs --base http://127.0.0.1:8790/v1 --log .data/requests.jsonl` 可检查三轮回复、会话 ID 和上传条数。
+
 ## 排错
 
 - `missing_cookie` / 未登录 → `node bin/login.mjs` 重取
 - 找不到豆包客户端 → `node bin/login.mjs --print-exe` 看探测结果，用 `--exe` 或 `DOUBAO_EXE` 指定路径
 - 回答很短只有一句播报 → 上游改了播报字段，看 `tools/diag-tools.mjs` 的逐事件输出
 - 模型下拉没出现 → `POST /api/dsh-llm-doubao/inject`，或看 `/status` 的 `injectError`
+- 上游回 `STREAM_ERROR`（`error_code 710022013 系统错误`）→ 豆包侧限流/风控，换个网络环境或等一会儿再试
+- 想让豆包侧重新开一条会话 → `POST /doubao/reset`
 - 全量自检：`node tools/e2e.mjs`（models / nonstream / stream / tools / multi）

@@ -71,10 +71,10 @@
         "en": "Relays the 12 models available in the Doubao desktop client into a local OpenAI-compatible endpoint, injects them into the DSH model list, and lets you pick which ones show up in Settings. No Ark API key required."
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij4KPHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxZjFmMjIiLz4KPHBhdGggZD0iTTE4IDIwaDI4YTQgNCAwIDAgMSA0IDR2MTZhNCA0IDAgMCAxLTQgNEgzMGwtOSA3di03aC0zYTQgNCAwIDAgMS00LTRWMjRhNCA0IDAgMCAxIDQtNHoiIGZpbGw9IiNmZmYiLz4KPGNpcmNsZSBjeD0iMjUiIGN5PSIzMiIgcj0iMi42IiBmaWxsPSIjMWYxZjIyIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMi42IiBmaWxsPSIjMWYxZjIyIi8+PGNpcmNsZSBjeD0iMzkiIGN5PSIzMiIgcj0iMi42IiBmaWxsPSIjMWYxZjIyIi8+Cjwvc3ZnPg==",
-      "author": "Vhow123",
-      "homepage": "https://github.com/Vhow123/dsh-llm-doubao#readme",
+      "author": "ziyusnow",
+      "homepage": "https://github.com/ziyusnow/dsh-llm-doubao#readme",
       "repository": {
-        "url": "https://github.com/Vhow123/dsh-llm-doubao"
+        "url": "https://github.com/ziyusnow/dsh-llm-doubao"
       },
       "metadata": {
         "category": "llm",
@@ -99,12 +99,12 @@
       },
       "versions": [
         {
-          "version": "1.1.0",
-          "publishTimestamp": 1794751934,
+          "version": "1.1.1",
+          "publishTimestamp": 1797399724,
           "source": {
             "type": "git",
-            "url": "https://github.com/Vhow123/dsh-llm-doubao",
-            "commit": "3174b2316648bc97a983b78637b594dffbe1aaa7"
+            "url": "https://github.com/ziyusnow/dsh-llm-doubao",
+            "commit": "9de3e5d8c6f900a26a571ad6eca52f5ba5b1a2b6"
           },
           "engines": {
             "dsh": ">=0.2.0"
